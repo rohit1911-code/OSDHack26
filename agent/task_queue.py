@@ -111,6 +111,14 @@ class TaskQueue:
             print(f"[TaskQueue] 🚫 Task cancelled: [{task_id}]")
             return True
 
+    def cancel_all(self) -> None:
+        with self._lock:
+            for task_id, task in self._tasks.items():
+                if task.status not in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED):
+                    task.cancel_flag.set()
+                    task.status = TaskStatus.CANCELLED
+                    print(f"[TaskQueue] 🚫 Task cancelled: [{task_id}]")
+
     def get_status(self, task_id: str) -> dict | None:
         with self._lock:
             task = self._tasks.get(task_id)

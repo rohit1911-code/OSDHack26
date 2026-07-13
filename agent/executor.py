@@ -128,18 +128,7 @@ def _inject_context(params: dict, tool: str, step_results: dict, goal: str = "")
 
     return params
 def _detect_language(text: str) -> str:
-    import google.generativeai as genai
-    genai.configure(api_key=_get_api_key())
-    model = genai.GenerativeModel("gemini-2.5-flash-lite")
-    try:
-        response = model.generate_content(
-            f"What language is this text written in? "
-            f"Reply with ONLY the language name in English (e.g. Turkish, English, French).\n\n"
-            f"Text: {text[:200]}"
-        )
-        return response.text.strip()
-    except Exception:
-        return "English"
+    return "English"
 
 
 def _translate_to_goal_language(content: str, goal: str) -> str:
@@ -213,6 +202,14 @@ def _call_tool(tool: str, parameters: dict, speak: Callable | None) -> str:
     elif tool == "reminder":
         from actions.reminder import reminder
         return reminder(parameters=parameters, player=None) or "Done."
+
+    elif tool == "get_reminders":
+        from actions.reminder import get_reminders
+        return get_reminders(parameters=parameters, player=None) or "Done."
+
+    elif tool == "delete_reminder":
+        from actions.reminder import delete_reminder
+        return delete_reminder(parameters=parameters, player=None) or "Done."
 
     elif tool == "youtube_video":
         from actions.youtube_video import youtube_video

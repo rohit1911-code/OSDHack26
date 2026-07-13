@@ -19,7 +19,7 @@ from actions.flight_finder import flight_finder
 from actions.open_app         import open_app
 from actions.weather_report   import weather_action
 from actions.send_message     import send_message
-from actions.reminder         import reminder
+from actions.reminder         import reminder, get_reminders, delete_reminder
 from actions.computer_settings import computer_settings
 from actions.screen_processor import screen_process
 from actions.youtube_video    import youtube_video
@@ -63,7 +63,8 @@ def _load_system_prompt() -> str:
         return (
             "You are JARVIS, Tony Stark's AI assistant. "
             "Be concise, direct, and always use the provided tools to complete tasks. "
-            "Never simulate or guess results — always call the appropriate tool."
+            "Never simulate or guess results — always call the appropriate tool. "
+            "Always respond in English."
         )
 
 _memory_turn_counter  = 0
@@ -201,10 +202,33 @@ TOOL_DECLARATIONS = [
             "type": "OBJECT",
             "properties": {
                 "date":    {"type": "STRING", "description": "Date in YYYY-MM-DD format"},
-                "time":    {"type": "STRING", "description": "Time in HH:MM format (24h)"},
+                "time":    {"type": "STRING", "description": "Time in HH:MM format (24h) (Optional)"},
                 "message": {"type": "STRING", "description": "Reminder message text"}
             },
-            "required": ["date", "time", "message"]
+            "required": ["date", "message"]
+        }
+    },
+    {
+        "name": "get_reminders",
+        "description": "Gets a list of all scheduled reminders, optionally filtered by a specific date.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "date": {"type": "STRING", "description": "Date in YYYY-MM-DD format (Optional)"}
+            },
+            "required": []
+        }
+    },
+    {
+        "name": "delete_reminder",
+        "description": "Deletes a previously scheduled reminder.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "date": {"type": "STRING", "description": "Date in YYYY-MM-DD format"},
+                "time": {"type": "STRING", "description": "Time in HH:MM format (24h)"}
+            },
+            "required": ["date", "time"]
         }
     },
     {
@@ -398,7 +422,7 @@ TOOL_DECLARATIONS = [
     "name": "agent_task",
     "description": (
         "Executes complex multi-step tasks that require MULTIPLE DIFFERENT tools. "
-        "Always respond to the user in the language they spoke. "
+        "Always respond to the user in English. "
         "Examples: 'research X and save to file', 'find files and organize them', "
         "'fill a form on a website', 'write and test code'. "
         "DO NOT use for simple computer commands like volume, refresh, close, scroll, "
@@ -481,6 +505,24 @@ class JarvisLive:
         self.audio_in_queue = None
         self.out_queue      = None
         self._loop          = None
+        self.ui.on_command_callback = self.speak
+        self.ui.on_reconnect_callback = self.reconnect_agent
+
+    def reconnect_agent(self):
+        print("[JARVIS] 🔄 Forcing reconnect from UI...")
+        from agent.task_queue import get_queue
+        get_queue().cancel_all()
+        
+        self.ui.reset_ui()
+        
+        if self._loop and self.session:
+            asyncio.run_coroutine_threadsafe(
+                self._force_reconnect(),
+                self._loop
+            )
+
+    async def _force_reconnect(self):
+        raise Exception("UI Reconnect requested")
 
     def speak(self, text: str):
         """Thread-safe speak — any thread can call this."""
@@ -580,6 +622,18 @@ class JarvisLive:
                     None, lambda: reminder(parameters=args, response=None, player=self.ui)
                 )
                 result = r or f"Reminder set for {args.get('date')} at {args.get('time')}."
+
+            elif name == "get_reminders":
+                r = await loop.run_in_executor(
+                    None, lambda: get_reminders(parameters=args, player=self.ui)
+                )
+                result = r or "Fetched reminders."
+
+            elif name == "delete_reminder":
+                r = await loop.run_in_executor(
+                    None, lambda: delete_reminder(parameters=args, player=self.ui)
+                )
+                result = r or f"Reminder deleted for {args.get('date')} at {args.get('time')}."
 
             elif name == "youtube_video":
                 r = await loop.run_in_executor(
@@ -709,7 +763,11 @@ class JarvisLive:
                 data = await asyncio.to_thread(
                     stream.read, CHUNK_SIZE, exception_on_overflow=False
                 )
-                await self.out_queue.put({"data": data, "mime_type": "audio/pcm"})
+                if self.ui.mic_muted:
+                    silence = b'\x00' * len(data)
+                    await self.out_queue.put({"data": silence, "mime_type": "audio/pcm"})
+                else:
+                    await self.out_queue.put({"data": data, "mime_type": "audio/pcm"})
         except Exception as e:
             print(f"[JARVIS] ❌ Mic error: {e}")
             raise
@@ -748,8 +806,9 @@ class JarvisLive:
 
                             if in_buf:
                                 full_in = " ".join(in_buf).strip()
-                                if full_in:
-                                    self.ui.write_log(f"You: {full_in}")
+                                # User requested not to display spoken text in the UI
+                                # if full_in:
+                                #     self.ui.write_log(f"You: {full_in}")
                             in_buf = []
 
                             if out_buf:
@@ -781,6 +840,7 @@ class JarvisLive:
             raise
 
     async def _play_audio(self):
+        import array
         print("[JARVIS] 🔊 Play started")
         stream = await asyncio.to_thread(
             pya.open,
@@ -792,12 +852,64 @@ class JarvisLive:
         try:
             while True:
                 chunk = await self.audio_in_queue.get()
+                
+                # Apply volume scaling if not 100%
+                vol = self.ui.speaker_volume
+                if vol == 0.0:
+                    chunk = b'\x00' * len(chunk)
+                elif vol != 1.0:
+                    samples = array.array('h', chunk)
+                    for i in range(len(samples)):
+                        samples[i] = int(samples[i] * vol)
+                    chunk = samples.tobytes()
+                    
                 await asyncio.to_thread(stream.write, chunk)
         except Exception as e:
             print(f"[JARVIS] ❌ Play error: {e}")
             raise
         finally:
             stream.close()
+
+    async def _update_ui_reminders(self):
+        import subprocess
+        import csv
+        import io
+        while True:
+            try:
+                # Query scheduled tasks verbosely to extract the 'Comment' field
+                result = await asyncio.to_thread(
+                    subprocess.run,
+                    'schtasks /query /fo csv /v /nh',
+                    shell=True, capture_output=True, text=True
+                )
+                
+                reminders_list = []
+                if result.returncode == 0:
+                    reader = csv.reader(io.StringIO(result.stdout.strip()))
+                    for parts in reader:
+                        if len(parts) > 10:
+                            task_name = parts[1].strip('\\')
+                            if task_name.startswith("MARKReminder_"):
+                                ts_str = task_name.replace("MARKReminder_", "")
+                                
+                                comment = parts[10]
+                                msg = comment.replace("MARK Reminder:", "").strip()
+                                if not msg:
+                                    msg = "Reminder"
+                                elif len(msg) > 30:
+                                    msg = msg[:27] + "..."
+                                time_disp = ts_str
+                                if len(ts_str) >= 8:
+                                    time_disp = f"{ts_str[:4]}-{ts_str[4:6]}-{ts_str[6:8]}"
+                                
+                                reminders_list.append(f"{time_disp} - {msg}")
+                
+                self.ui.update_reminders(reminders_list)
+            except Exception as e:
+                print(f"[JARVIS] ⚠️ Reminder update error: {e}")
+            
+            # Poll much slower as querying schtasks is relatively heavy
+            await asyncio.sleep(10)
 
     async def run(self):
         client = genai.Client(
@@ -806,6 +918,9 @@ class JarvisLive:
         )
 
         while True:
+            while not self.ui._agent_started:
+                await asyncio.sleep(0.1)
+
             try:
                 print("[JARVIS] 🔌 Connecting...")
                 config = self._build_config()
@@ -826,6 +941,7 @@ class JarvisLive:
                     tg.create_task(self._listen_audio())
                     tg.create_task(self._receive_audio())
                     tg.create_task(self._play_audio())
+                    tg.create_task(self._update_ui_reminders())
 
             except Exception as e:
                 print(f"[JARVIS] ⚠️  Error: {e}")
@@ -838,7 +954,7 @@ def main():
     ui = JarvisUI("face.png")
 
     def runner():
-        ui.wait_for_api_key()
+        ui.wait_for_start()
         
         jarvis = JarvisLive(ui)
         try:

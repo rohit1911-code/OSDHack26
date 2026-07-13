@@ -1,59 +1,47 @@
 # 🤖 MARK XXX
 
-**Watch The Detailed Video To Set-up This Model**: https://www.youtube.com/watch?v=-YjbWjv1tJg
+## Short Description
+**MARK XXX** is a next-generation personal AI assistant. It is a real-time voice AI that can hear, see, understand, and control your Windows computer locally and autonomously.
 
-### Next-Generation Personal AI Assistant — By FatihMakes
+## Problem Statement
+Traditional digital assistants lack deep system integration, contextual awareness, and multi-step autonomy. Users need a hands-free, intelligent system capable of actually performing tasks on their computer, seeing what is on their screen, and doing so without expensive monthly subscriptions.
 
-A real-time voice AI that can hear, see, understand, and control your Windows computer.
-Local execution. Zero subscriptions(Unless you want to increase request by buying requests from Google AI Studio).
-Built for intelligent automation.
+## Solution Overview
+MARK XXX solves this by turning your computer into an interactive intelligent system. You can speak naturally, and it will listen, understand context, and execute tasks automatically. It features real-time voice interaction, visual screen analysis, persistent memory, and integrated tools like web search and code help.
 
-## ✨ Overview
+## On Device AI Explanation
+The system runs primarily on your local machine to ensure speed and low latency. The processing and control mechanisms are executed locally, while it leverages the Gemini API for advanced intelligence and reasoning without requiring expensive ongoing subscription fees.
 
-**MARK XXX** is an advanced voice-driven AI assistant designed to turn your computer into an interactive intelligent system.
+## Tech Stack
+* **OS:** Windows 10 / 11
+* **Language:** Python 3.10+
+* **AI Model:** Google Gemini API
+* **Other:** Local Microphone and Screen capture integrations
 
-Speak naturally — it listens, understands context, responds with a human-like voice, and executes tasks across your system automatically.
-
-Designed for speed, autonomy, and real-world usability.
-
-
-## 🚀 Capabilities
-
-* **Real-time voice interaction** — Natural conversation with instant response
-* **System control** — Launch apps, manage files, execute commands
-* **Autonomous task execution** — Plans and completes multi-step workflows
-* **Visual awareness** — Screen analysis and webcam understanding
-* **Persistent memory** — Learns preferences and remembers context
-* **Integrated tools** — Web search, weather, reminders, messaging, code help, image generation
-
-## ⚡ Quick Start
-
+## Setup Instructions
 ```bash
-git clone https://github.com/FatihMakes
-cd mark-xxx
+git clone https://github.com/rohit1911-code/OSDhack26
+cd OSDhack26
 python setup.py
 python main.py
 ```
+*Note: Enter your free Gemini API key on first launch.*
 
-Enter your free Gemini API key on first launch.
-System ready in minutes.
+## Usage Instructions
+1. Run `python main.py`.
+2. Speak naturally into your microphone.
+3. You can ask it to launch apps, manage files, search the web, or perform autonomous multi-step workflows.
 
-If you got some problems or questions to ask or just want to support;
+## Demo Video Link
+[Insert Demo Video Link Here]
 
-YouTube Account: [text](https://www.youtube.com/@FatihMakes)
-Instagram Account: [text](https://www.instagram.com/fatihmakes/)
+## Screenshots
+![Screenshot 1](placeholder_image_link)
+*(Add screenshots of the application running here)*
 
-## 📋 Requirements
+## License Information
+[Specify License, e.g., MIT License]
 
-* Windows 10 / 11
-* Python 3.10 or newer
-* Microphone
-* Gemini API key
-
-## ⚠️ License
-
-Personal and non-commercial use only.
-Licensed under **Creative Commons BY-NC 4.0**.
-
-Engineered by a 17-year-old building a real JARVIS-style assistant.
-⭐ Star the repository to support the project.
+## Known Limitations or Future Scope
+* **Limitations:** Currently restricted to Windows operating systems. Requires an active internet connection for the Gemini API.
+* **Future Scope:** Cross-platform support (macOS/Linux), deeper integrations with third-party software, and fully local offline LLM support.

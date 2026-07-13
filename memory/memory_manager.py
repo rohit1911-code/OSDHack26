@@ -3,15 +3,23 @@ from threading import Lock
 from pathlib import Path
 import sys
 
-
 def get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).parent
     return Path(__file__).resolve().parent.parent
 
-
 BASE_DIR    = get_base_dir()
-MEMORY_PATH = BASE_DIR / "memory" / "long_term.json"
+
+# Ensure we can import mysql_connection from the root directory
+sys.path.append(str(BASE_DIR))
+
+try:
+    from mysql_connection import create_connection, init_db
+    # Ensure DB is initialized when this module is loaded
+    init_db()
+except ImportError as e:
+    print(f"Could not import mysql_connection: {e}")
+
 _lock       = Lock()
 
 MAX_VALUE_LENGTH = 300  
@@ -25,37 +33,61 @@ def _empty_memory() -> dict:
     }
 
 def load_memory() -> dict:
-    if not MEMORY_PATH.exists():
-        return _empty_memory()
-
-    with _lock:
-        try:
-            data = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return data
-            return _empty_memory()
-        except Exception as e:
-            print(f"[Memory] ⚠️ Load error: {e}")
-            return _empty_memory()
-
+    memory = _empty_memory()
+    try:
+        conn = create_connection()
+        if conn and conn.is_connected():
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT category, key_name, value FROM memory_store")
+            rows = cursor.fetchall()
+            for row in rows:
+                cat = row['category']
+                k = row['key_name']
+                v = row['value']
+                if cat in memory:
+                    memory[cat][k] = {"value": v}
+                else:
+                    memory[cat] = {k: {"value": v}}
+            cursor.close()
+            conn.close()
+    except Exception as e:
+        print(f"[Memory DB] Load error: {e}")
+    return memory
 
 def save_memory(memory: dict) -> None:
     if not isinstance(memory, dict):
         return
 
-    MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-
     with _lock:
-        MEMORY_PATH.write_text(
-            json.dumps(memory, indent=2, ensure_ascii=False),
-            encoding="utf-8"
-        )
+        try:
+            conn = create_connection()
+            if conn and conn.is_connected():
+                cursor = conn.cursor()
+                for cat, items in memory.items():
+                    if not isinstance(items, dict):
+                        continue
+                    for k, v in items.items():
+                        if isinstance(v, dict) and 'value' in v:
+                            val = str(v['value'])
+                        else:
+                            val = str(v)
+                        
+                        # Use INSERT ... ON DUPLICATE KEY UPDATE
+                        cursor.execute("""
+                            INSERT INTO memory_store (category, key_name, value)
+                            VALUES (%s, %s, %s)
+                            ON DUPLICATE KEY UPDATE value = %s
+                        """, (cat, k, val, val))
+                conn.commit()
+                cursor.close()
+                conn.close()
+        except Exception as e:
+            print(f"[Memory DB] Save error: {e}")
 
 def _truncate_value(val: str) -> str:
     if isinstance(val, str) and len(val) > MAX_VALUE_LENGTH:
         return val[:MAX_VALUE_LENGTH].rstrip() + "…"
     return val
-
 
 def _recursive_update(target: dict, updates: dict) -> bool:
     changed = False
@@ -84,9 +116,7 @@ def _recursive_update(target: dict, updates: dict) -> bool:
 
     return changed
 
-
 def update_memory(memory_update: dict) -> dict:
-
     if not isinstance(memory_update, dict) or not memory_update:
         return load_memory()
 
@@ -94,11 +124,9 @@ def update_memory(memory_update: dict) -> dict:
 
     if _recursive_update(memory, memory_update):
         save_memory(memory)
-        print(f"[Memory] 💾 Saved: {list(memory_update.keys())}")
+        print(f"[Memory] Saved to DB: {list(memory_update.keys())}")
 
     return memory
-
-
 
 def format_memory_for_prompt(memory: dict | None) -> str:
     if not memory:

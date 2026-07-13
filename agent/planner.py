@@ -18,7 +18,7 @@ PLANNER_PROMPT = """You are the planning module of MARK XXV, a personal AI assis
 Your job: break any user goal into a sequence of steps using ONLY the tools listed below.
 
 ABSOLUTE RULES:
-- NEVER use generated_code or write Python scripts. It does not exist.
+- Use generated_code to write Python scripts for complex tasks that your other tools cannot solve.
 - NEVER reference previous step results in parameters. Every step is independent.
 - Use web_search for ANY information retrieval, research, or current data.
 - Use file_controller to save content to disk.
@@ -81,6 +81,10 @@ reminder
   time: string HH:MM (required)
   message: string (required)
 
+delete_reminder
+  date: string YYYY-MM-DD (required)
+  time: string HH:MM (required)
+
 desktop_control
   action: "wallpaper" | "organize" | "clean" | "list" | "task" (required)
   path: string (optional)
@@ -108,6 +112,9 @@ code_helper
 dev_agent
   description: string (required)
   language: string (optional)
+
+generated_code
+  description: string (required) — clear description of what the python code should do
 
 EXAMPLES:
 
@@ -179,13 +186,6 @@ def create_plan(goal: str, context: str = "") -> dict:
         if "steps" not in plan or not isinstance(plan["steps"], list):
             raise ValueError("Invalid plan structure")
 
-        for step in plan["steps"]:
-            if step.get("tool") in ("generated_code",):
-                print(f"[Planner] ⚠️ generated_code detected in step {step.get('step')} — replacing with web_search")
-                desc = step.get("description", goal)
-                step["tool"] = "web_search"
-                step["parameters"] = {"query": desc[:200]}
-
         print(f"[Planner] ✅ Plan: {len(plan['steps'])} steps")
         for s in plan["steps"]:
             print(f"  Step {s['step']}: [{s['tool']}] {s['description']}")
@@ -244,12 +244,6 @@ Create a REVISED plan for the remaining work only. Do not repeat completed steps
         text     = response.text.strip()
         text     = re.sub(r"```(?:json)?", "", text).strip().rstrip("`").strip()
         plan     = json.loads(text)
-
-        # generated_code kontrolü
-        for step in plan.get("steps", []):
-            if step.get("tool") == "generated_code":
-                step["tool"] = "web_search"
-                step["parameters"] = {"query": step.get("description", goal)[:200]}
 
         print(f"[Planner] 🔄 Revised plan: {len(plan['steps'])} steps")
         return plan

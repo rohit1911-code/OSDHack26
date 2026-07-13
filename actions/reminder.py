@@ -28,8 +28,11 @@ def reminder(
     time_str = parameters.get("time")
     message  = parameters.get("message", "Reminder")
 
-    if not date_str or not time_str:
-        return "I need both a date and a time to set a reminder."
+    if not time_str:
+        time_str = "09:00"
+
+    if not date_str:
+        return "I need a date to set a reminder."
 
     try:
         target_dt = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
@@ -154,3 +157,119 @@ except Exception:
 
     except Exception as e:
         return f"Something went wrong while scheduling the reminder: {str(e)[:80]}"
+
+
+def get_reminders(
+    parameters: dict,
+    player=None,
+    session_memory=None
+) -> str:
+    """
+    Retrieves scheduled reminders using Windows Task Scheduler.
+    
+    parameters: 
+        - date (str, optional): YYYY-MM-DD
+        
+    Returns an audible list string of reminders.
+    """
+    import csv
+    import io
+    
+    target_date = parameters.get("date", "")
+    
+    try:
+        result = subprocess.run(
+            'schtasks /query /fo csv /v /nh',
+            shell=True, capture_output=True, text=True
+        )
+        
+        if result.returncode != 0:
+            return "I couldn't access the task scheduler to fetch your reminders."
+            
+        reminders_list = []
+        reader = csv.reader(io.StringIO(result.stdout.strip()))
+        
+        for parts in reader:
+            if len(parts) > 10:
+                task_name = parts[1].strip('\\')
+                if task_name.startswith("MARKReminder_"):
+                    # Format: MARKReminder_YYYYMMDD_HHMM
+                    ts_str = task_name.replace("MARKReminder_", "")
+                    
+                    if len(ts_str) >= 13 and "_" in ts_str:
+                        date_part = ts_str.split("_")[0]
+                        time_part = ts_str.split("_")[1]
+                        
+                        formatted_date = f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:8]}"
+                        
+                        if target_date and target_date != formatted_date:
+                            continue
+                            
+                        formatted_time = f"{time_part[:2]}:{time_part[2:]}"
+                        
+                        comment = parts[10]
+                        msg = comment.replace("MARK Reminder:", "").strip()
+                        if not msg:
+                            msg = "Reminder"
+                            
+                        reminders_list.append(f"{formatted_date} at {formatted_time}: {msg}")
+                        
+        if not reminders_list:
+            if target_date:
+                return f"You don't have any scheduled reminders for {target_date}."
+            return "You don't currently have any scheduled reminders."
+            
+        response_str = "Here are your reminders:\n"
+        for i, r in enumerate(reminders_list, 1):
+            response_str += f"{i}. {r}\n"
+            
+        return response_str.strip()
+
+    except Exception as e:
+        return f"Something went wrong while fetching your reminders: {str(e)[:80]}"
+
+def delete_reminder(
+    parameters: dict,
+    player=None,
+    session_memory=None
+) -> str:
+    """
+    Deletes a scheduled reminder using Windows Task Scheduler.
+    
+    parameters: 
+        - date (str): YYYY-MM-DD
+        - time (str): HH:MM
+        
+    Returns an audible list string of the deletion result.
+    """
+    
+    date_str = parameters.get("date")
+    time_str = parameters.get("time")
+
+    if not date_str or not time_str:
+        return "I need both date and time to delete a reminder."
+
+    try:
+        from datetime import datetime
+        target_dt = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
+        task_name = f"MARKReminder_{target_dt.strftime('%Y%m%d_%H%M')}"
+        
+        result = subprocess.run(
+            f'schtasks /Delete /TN "{task_name}" /F',
+            shell=True, capture_output=True, text=True
+        )
+
+        if result.returncode != 0:
+            if "The system cannot find the file specified" in result.stderr or "ERROR: The specified task name" in result.stderr:
+                return f"I couldn't find a reminder for {date_str} {time_str}."
+            return f"I couldn't delete the reminder due to a system error: {result.stderr.strip()}"
+            
+        if player:
+            player.write_log(f"[reminder] deleted for {date_str} {time_str}")
+
+        return f"Reminder for {target_dt.strftime('%B %d at %I:%M %p')} has been deleted."
+        
+    except ValueError:
+        return "I couldn't understand that date or time format. Please use YYYY-MM-DD for date and HH:MM for time."
+    except Exception as e:
+        return f"Something went wrong while deleting the reminder: {str(e)[:80]}"
