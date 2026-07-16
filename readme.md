@@ -14,7 +14,7 @@ The system runs primarily on your local machine to ensure speed and low latency.
 
 ## Tech Stack
 * **OS:** Windows 10 / 11
-* **Language:** Python 3.10+
+* **Language:** Python 3.10+  
 * **AI Model:** Google Gemini API
 * **Other:** Local Microphone and Screen capture integrations
 
