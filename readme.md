@@ -39,8 +39,13 @@ python main.py
 ![Screenshot 1](placeholder_image_link)
 *(Add screenshots of the application running here)*
 
+## Contributors
+* **Rohit** - Lead Developer ([@rohit1911-code](https://github.com/rohit1911-code))
+* **Guna_k** - Contributor ([@gunak](https://github.com/Guna-kannan))
+
 ## License Information
 [Specify License, e.g., MIT License]
+
 
 ## Known Limitations or Future Scope
 * **Limitations:** Currently restricted to Windows operating systems. Requires an active internet connection for the Gemini API.
